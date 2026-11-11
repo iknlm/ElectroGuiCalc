@@ -666,7 +666,7 @@ namespace i18n {
 { "Galvanized steel + stainless steel", "Оцинкованная + нержавеющая сталь" },
 { "Per GOST 9.005-72. Copper to aluminium - only through Al-Cu lugs, transition plates or tinned terminals.", "По ГОСТ 9.005-72. Медь с алюминием - только через алюмомедные наконечники, переходные пластины или лужёные клеммы." },
 { "1 cable - up to 40%, 2 cables - 25%, 3 and more - 35% of the cross-section (by outer cable diameter).", "1 кабель - до 40%, 2 кабеля - 25%, 3 и больше - 35% сечения трубы (по наружному диаметру кабелей)." },
-{ "Above 1000 m the air is thinner and cools worse, so the allowable current is reduced (GOST 15150-69).", "Выше 1000 м воздух разрежен и хуже охлаждает, поэтому допустимый ток снижают (ГОСТ 15150-69)." },
+{ "For cables PUE and GOST give no altitude derating. Above 1000 m the design air temperature is 0.6 °C lower for every 100 m (GOST 15150-69, cl. 3.16), which partly makes up for the thinner air. Breaker derating above 2000 m is given by the breaker manufacturer.", "Для кабелей ПУЭ и ГОСТ не вводят снижения тока по высоте. Выше 1000 м расчётная температура воздуха ниже на 0,6 °C на каждые 100 м (ГОСТ 15150-69, п. 3.16), это частично возмещает более разреженный воздух. Снижение тока автоматов выше 2000 м указывает их производитель." },
 { "Conduit inner diameter, mm:", "Внутренний диаметр трубы, мм:" },
 { "Fill:", "Заполнение:" },
 { "Cables will jam when pulled. Take a larger conduit.", "Кабели заклинит при протяжке. Возьмите трубу большего диаметра." },
@@ -3175,20 +3175,12 @@ namespace menu {
         static const float K[9] = { 1.00f, 0.80f, 0.70f, 0.65f, 0.60f, 0.57f, 0.54f, 0.52f, 0.50f };
         int n = calc_data::cable_group;
         if (n < 1) n = 1;
-        if (n >= 20) return 0.38f;
-        if (n >= 16) return 0.41f;
-        if (n >= 12) return 0.45f;
-        if (n > 9) n = 9;
+        // в таблице есть только 1-9, 12, 16 и 20 кабелей: промежуточное число
+        // считаем по следующему столбцу (10-12 как 12, 13-16 как 16, больше 16 как 20)
+        if (n > 16) return 0.38f;
+        if (n > 12) return 0.41f;
+        if (n > 9) return 0.45f;
         return K[n - 1];
-    }
-
-    // Выше 1000 м воздух разрежен и хуже охлаждает: допустимый ток снижают (ГОСТ 15150-69)
-    inline float PueAltitudeFactor() {
-        const float h = calc_data::cable_altitude;
-        if (h <= 1000.0f) return 1.0f;
-        if (h <= 2000.0f) return 0.90f;
-        if (h <= 3000.0f) return 0.80f;
-        return 0.72f;
     }
 
     // Удельное сопротивление при рабочей температуре жилы (+65 °C), Ом*мм2/м
@@ -3262,8 +3254,8 @@ namespace menu {
         const float kt = PueTempFactor();
         calc_data::result_k_temp = kt;
         calc_data::result_k_group = PueGroupFactor();
-        calc_data::result_k_alt = PueAltitudeFactor();
-        const float kg = calc_data::result_k_group * calc_data::result_k_alt;   // группа и высота вместе
+        calc_data::result_k_alt = 1.0f;   // поправки на высоту для кабелей ПУЭ и ГОСТ не дают
+        const float kg = calc_data::result_k_group;
 
         const int in_rating = PueBreakerIn();
         calc_data::result_breaker_in = in_rating;
@@ -3432,7 +3424,7 @@ namespace menu {
             ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
 
             // === NEW: автомат - не должен срабатывать от пускового тока ===
-            // In >= 1,25 Iн, и 1,2*Iпуск ниже нижней границы мгновенного срабатывания:
+            // In >= 1,25 Iн, и 1,25*Iпуск ниже нижней границы мгновенного срабатывания:
             // C - 5 In, D - 10 In. Сначала пробуем C, потом D, потом номинал больше.
             {
                 const float In_m = calc_data::result_motor_flc;
@@ -3920,19 +3912,9 @@ namespace menu {
 
             // === NEW: поправка на высоту над уровнем моря ===
             if (SectionHeader(T("Altitude correction"), &s_alt)) {
-                auto ARow = [](const char* alt, const char* cur, ImVec4 col) {
-                    ImGui::TextColored(col, "%s", alt);
-                    ImGui::SameLine(160.0f);
-                    ImGui::TextColored(col, "%s", cur);
-                    };
-                ARow(T("Altitude"), T("Allowable current"), g_theme.text_dim);
-                ARow(T("up to 1000 m"), "100 %", g_theme.text_main);
-                ARow("1001 - 2000 m", "90 %", g_theme.text_main);
-                ARow("2001 - 3000 m", "80 %", g_theme.text_main);
-                ARow("3001 - 4000 m", "72 %", g_theme.text_main);
-                ImGui::Spacing();
+                // ПУЭ и ГОСТ не дают поправки на высоту для кабелей, поэтому расчёт её не учитывает
                 ImGui::PushTextWrapPos(0.0f);
-                ImGui::TextColored(note_col, "%s", T("Above 1000 m the air is thinner and cools worse, so the allowable current is reduced (GOST 15150-69)."));
+                ImGui::TextColored(note_col, "%s", T("For cables PUE and GOST give no altitude derating. Above 1000 m the design air temperature is 0.6 °C lower for every 100 m (GOST 15150-69, cl. 3.16), which partly makes up for the thinner air. Breaker derating above 2000 m is given by the breaker manufacturer."));
                 ImGui::PopTextWrapPos();
             }
         } gui.end_group_box();
@@ -4110,11 +4092,13 @@ namespace menu {
     // Полоса лежит неглубоко и сильнее зависит от промерзания, чем вертикальный электрод.
     inline float GroundSeasonKFor(bool strip) {
         switch (calc_data::ground_season) {
-        // берём верхнюю границу диапазона для зоны - расчёт на худшее время года
-        case 1:  return strip ? 6.0f : 1.9f;    // зона I
-        case 2:  return strip ? 3.5f : 1.5f;    // зона II
-        case 3:  return strip ? 2.0f : 1.3f;    // зона III
-        case 4:  return strip ? 1.4f : 1.15f;   // зона IV
+        // верхняя граница диапазона для зоны - расчёт на худшее время года
+        // (электроды 2-3 м: I 1,8-2,0; II 1,5-1,8; III 1,4-1,6; IV 1,2-1,4;
+        //  полоса на глубине 0,8 м: I 4,5-7,0; II 3,5-4,5; III 2,0-2,5; IV 1,5-2,0)
+        case 1:  return strip ? 7.0f : 2.0f;    // зона I
+        case 2:  return strip ? 4.5f : 1.8f;    // зона II
+        case 3:  return strip ? 2.5f : 1.6f;    // зона III
+        case 4:  return strip ? 2.0f : 1.4f;    // зона IV
         default: return 1.0f;
         }
     }
@@ -4349,9 +4333,6 @@ namespace menu {
                     calc_data::cable_group = (group_d < 1.0) ? 1 : (group_d > 50.0 ? 50 : (int)group_d);
             }
 
-            ImGui::TextColored(g_theme.text_dim, "%s", T("Altitude above sea level, m:"));
-            TextInputFloat("caltitude", &calc_data::cable_altitude);
-
             ImGui::Spacing();
             ImGui::TextColored(g_theme.text_dim, "%s", T("Power, kW:"));
             TextInputFloat("power", &calc_data::load_power_kw);
@@ -4433,8 +4414,6 @@ namespace menu {
             ResultRow(T("Temp factor:"), buf, g_theme.res_warn);
             snprintf(buf, sizeof(buf), "%.2f", calc_data::result_k_group);
             ResultRow(T("Group factor:"), buf, g_theme.res_warn);
-            snprintf(buf, sizeof(buf), "%.2f", calc_data::result_k_alt);
-            ResultRow(T("Altitude factor:"), buf, g_theme.res_warn);
             ResultRow(T("Insulation:"), T(InsulationName(calc_data::insulation_type)),
                 g_theme.res_warn);
             if (INS_TABLE[InsClamp(calc_data::insulation_type)].t_max > 90.0f) {
@@ -5495,7 +5474,7 @@ namespace menu {
             if (SectionHeader(T("Short circuit: phase-zero loop"), &s_kz)) {
                 Formula("Ik = U_ph / (Zt/3 + Z_loop + R_contacts),   U_ph = U / sqrt(3) for 3 ph");
                 Formula("Z_loop = sqrt( (2*L*rho/S)^2 + (2*L*x0)^2 )");
-                Formula("Check: Ik >= k * In,   k = 5 (B), 10 (C), 20 (D)");
+                Formula("Check: Ik >= 1.1 * k * In,   k = 5 (B), 10 (C), 20 (D)");
                 ImGui::RadioButton(i18n::L("Copper", "f_kcu"), &f_matkz, 0); ImGui::SameLine();
                 ImGui::RadioButton(i18n::L("Aluminum", "f_kal"), &f_matkz, 1); ImGui::SameLine(0.0f, 30.0f);
                 ImGui::RadioButton("B##f_cb", &f_curve, 0); ImGui::SameLine();
@@ -5516,11 +5495,11 @@ namespace menu {
                     const double ik = (z > 0.0) ? f_Ukz / z : 0.0;
                     const double kc = (f_curve == 0) ? 5.0 : (f_curve == 2 ? 20.0 : 10.0);
                     ShowResult2("Z_loop =", zl, "Ohm", "Ik =", ik, "A");
-                    const bool ok = ik >= kc * f_In;
+                    const bool ok = ik >= 1.1 * kc * f_In;   // запас 1,1, как во вкладке "Кабель"
                     ImGui::TextColored(g_theme.text_dim, "%s", T("Ik check:"));
                     ImGui::SameLine();
                     ImGui::TextColored(ok ? g_theme.res_good : g_theme.res_bad,
-                        "%s (%.0f A >= %.0f A)", ok ? T("OK") : T("FAIL"), ik, kc * f_In);
+                        "%s (%.0f A >= %.0f A)", ok ? T("OK") : T("FAIL"), ik, 1.1 * kc * f_In);
                 }
                 Note(T("Zt/3 for Y/Yn transformers: 100 kVA 0.26; 160 kVA 0.162; 250 kVA 0.104; 400 kVA 0.065; 630 kVA 0.043; 1000 kVA 0.027 Ohm."));
                 ImGui::Spacing();
@@ -5529,7 +5508,7 @@ namespace menu {
             // ---------- Заземление ----------
             if (SectionHeader(T("Grounding: vertical rods"), &s_gr)) {
                 Formula("R1 = rho / (2*pi*L) * ( ln(2L/d) + 0.5 * ln((4T + L) / (4T - L)) ),   T = t + L/2");
-                Formula("R = R1 / (n * eta)");
+                Formula("R = R1 / (n * eta)      with strip:  R = R1 * Rh / (R1 * eta_h + Rh * eta * n)");
                 Field(T("Soil Resistivity, Ohm*m:"), "##f_rho", &f_rho); Gap();
                 Field(T("Rod Length, m:"), "##f_Lg", &f_Lg); Gap();
                 Field(T("Rod diameter d, mm:"), "##f_dg", &f_dg); Gap();
@@ -5553,7 +5532,7 @@ namespace menu {
             // ---------- Двигатель ----------
             if (SectionHeader(T("Motor"), &s_mo)) {
                 Formula("P1 = P2 / eff        I = P1 / (sqrt(3) * U * cos)        P2 = sqrt(3) * U * I * cos * eff");
-                Formula("Ist = k * I     Star-Delta: Ist / 3     Breaker: In >= 1.25 * I,  1.2 * Ist <= 5 In (C) / 10 In (D)");
+                Formula("Ist = k * I     Star-Delta: Ist / 3     Breaker: In >= 1.25 * I,  1.25 * Ist <= 5 In (C) / 10 In (D)");
                 Field(T("Shaft power, kW:"), "##f_P2", &f_P2); Gap();
                 Field(T("Efficiency (0.5-1.0):"), "##f_eff", &f_eff); Gap();
                 Field(T("cos φ:"), "##f_cosm", &f_cosm); Gap();
@@ -6946,9 +6925,6 @@ namespace menu {
             WIZ_INT("How many cables lie together?", "Сколько кабелей лежит вместе?",
                 "Cables in one bundle or tray heat each other. If the cable is alone, leave 1.",
                 "Кабели в одном пучке или лотке греют друг друга. Если кабель один, оставьте 1.", calc_data::cable_group, "", "", nullptr),
-            WIZ_FLOAT("How high above sea level is the site?", "На какой высоте над уровнем моря объект?",
-                "Above 1000 m the air is thinner and cools worse. If you are not in the mountains, leave 0.",
-                "Выше 1000 м воздух разрежен и хуже охлаждает. Если вы не в горах, оставьте 0.", calc_data::cable_altitude, "m", "м", nullptr),
             WIZ_CHOICE("What transformer feeds the network?", "Какой трансформатор питает сеть?",
                 "It is needed to check that the breaker trips on a short circuit. The power is written on the substation.",
                 "Нужен, чтобы проверить, отключит ли автомат короткое замыкание. Мощность написана на подстанции.", calc_data::trafo_index, O_TRAFO, nullptr),

@@ -23,6 +23,7 @@
 #include <commdlg.h>
 #pragma comment(lib, "comdlg32.lib")
 #include <shellapi.h>
+#include "tray_icon.h"
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "d3dcompiler.lib")
@@ -7942,6 +7943,7 @@ static void RenderFrame() {
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow)
 {
+    tray_icon::SetAppUserModelId(L"iknlm.ElectroGuiCalc.Lite");
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(WNDCLASSEXW);
     wc.style = CS_CLASSDC;
@@ -7949,12 +7951,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     wc.cbClsExtra = 0;
     wc.cbWndExtra = 0;
     wc.hInstance = hInstance;
-    wc.hIcon = ::LoadIcon(nullptr, IDI_APPLICATION);
+    wc.hIcon = tray_icon::LoadBigIcon(hInstance);
     wc.hCursor = ::LoadCursor(nullptr, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)::GetStockObject(BLACK_BRUSH);   // было тёмно-синее - отсюда синие пятна
     wc.lpszMenuName = nullptr;
     wc.lpszClassName = L"ElectroCalcLiteClass";
-    wc.hIconSm = ::LoadIcon(nullptr, IDI_APPLICATION);
+    wc.hIconSm = tray_icon::LoadSmallIcon(hInstance);
+    if (!wc.hIconSm) wc.hIconSm = wc.hIcon;
 
     if (!::RegisterClassExW(&wc)) {
         ::MessageBoxW(nullptr, L"RegisterClassExW failed", L"Error", MB_ICONERROR);
@@ -7982,6 +7985,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         ::UnregisterClassW(wc.lpszClassName, hInstance);
         return 1;
     }
+
+    if (wc.hIcon) ::SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(wc.hIcon));
+    if (wc.hIconSm) ::SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(wc.hIconSm));
+    tray_icon::Add(hwnd, hInstance, L"ElectroGuiCalc Lite");
 
     ::ShowWindow(hwnd, nCmdShow);
     ::UpdateWindow(hwnd);
@@ -8121,6 +8128,9 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+    if (tray_icon::HandleMessage(hWnd, msg, wParam, lParam))
+        return 0;
+
     if (g_imgui_ready) {
         if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam))
             return true;
@@ -8182,6 +8192,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
         }
         break;
     case WM_DESTROY:
+        tray_icon::Remove(hWnd);
         ::PostQuitMessage(0);
         return 0;
     }

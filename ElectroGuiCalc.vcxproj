@@ -38,9 +38,15 @@
     <ClInclude Include="imgui\imstb_textedit.h" />
     <ClInclude Include="imgui\imstb_truetype.h" />
     <ClInclude Include="include\IconsFontAwesome6.h" />
+    <ClInclude Include="Resource.h" />
+    <ClInclude Include="targetver.h" />
+    <ClInclude Include="tray_icon.h" />
   </ItemGroup>
   <ItemGroup>
     <Font Include="fonts\fa-solid-900.ttf" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="ElectroGuiCalc.rc" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
